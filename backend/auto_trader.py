@@ -14,6 +14,7 @@ try:
     CREWAI_AVAILABLE = True
 except ImportError:
     CREWAI_AVAILABLE = False
+    print("WARNING: CrewAI not imported in auto_trader")
 
 class AutoTrader:
     def __init__(self):
@@ -62,16 +63,32 @@ class AutoTrader:
         print("Auto-Trader Loop Started")
         while self.running:
             try:
-                # Check profit target
+                # 1. Update Prices
+                for sym in self.watched_symbols:
+                    self._get_current_price(sym)
+
+                # 2. Check Stop Loss FIRST
+                sells_needed = self.portfolio.check_stop_loss(self.prices)
+                if sells_needed:
+                    for sym, qty, reason in sells_needed:
+                        price = self.prices[sym]
+                        success, msg = self.portfolio.execute_trade("SELL", sym, price, qty, reason)
+                        print(f"STOP LOSS EXECUTED: {msg}")
+
+                    # If we executed stop loss, skip analysis for this cycle to let dust settle
+                    time.sleep(5)
+                    continue
+
+                # 3. Check profit target
                 status = self.portfolio.get_status(self.prices)
                 if status["total_profit"] >= 1000000:
                     print("TARGET REACHED! Stopping trading.")
                     self.running = False
                     break
 
-                # Pick a random symbol to analyze
+                # 4. Pick a random symbol to analyze for new trades
                 symbol = random.choice(self.watched_symbols)
-                price = self._get_current_price(symbol)
+                price = self.prices[symbol]
                 print(f"Analyzing {symbol} at {price:.2f}...")
 
                 decision = self._analyze_stock(symbol)
@@ -84,13 +101,15 @@ class AutoTrader:
                     if action == "BUY" and qty > 0:
                         success, msg = self.portfolio.execute_trade("BUY", symbol, price, qty, reason)
                         print(f"Executed BUY: {msg}")
+                        if not success:
+                             print(f"BUY Failed: {msg}")
                     elif action == "SELL" and qty > 0:
                         success, msg = self.portfolio.execute_trade("SELL", symbol, price, qty, reason)
                         print(f"Executed SELL: {msg}")
                     else:
                         print(f"Decision: {action} (Qty: {qty}) - {reason}")
 
-                # Sleep interval (short for demo purposes)
+                # Sleep interval
                 time.sleep(10) 
                 
             except Exception as e:

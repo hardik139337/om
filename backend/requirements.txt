@@ -6,3 +6,4 @@ crawl4ai
 duckduckgo-search
 python-dotenv
 pydantic
+nest_asyncio

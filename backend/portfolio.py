@@ -5,6 +5,9 @@ from datetime import datetime
 PORTFOLIO_FILE = "portfolio.json"
 
 class Portfolio:
+    MAX_POSITION_PCT = 0.20  # Max 20% of portfolio value in one stock
+    STOP_LOSS_PCT = 0.05     # Sell if price drops 5% below avg_price
+
     def __init__(self, starting_balance=1000000.0):
         self.starting_balance = starting_balance
         self.file_path = PORTFOLIO_FILE
@@ -83,7 +86,21 @@ class Portfolio:
 
         cost = price * quantity
         
+        # Calculate current total value for risk checks
+        status = self.get_status({symbol: price}) # Estimate current value
+        total_value = status["total_value"]
+
         if action == "BUY":
+            # Risk Check: Max Position Size
+            current_position_value = 0
+            if symbol in self.data["positions"]:
+                current_position_value = self.data["positions"][symbol]["qty"] * price
+
+            projected_position_value = current_position_value + cost
+
+            if projected_position_value > (total_value * self.MAX_POSITION_PCT):
+                 return False, f"Risk Check Failed: Position exceeds {self.MAX_POSITION_PCT*100}% of portfolio"
+
             if self.data["balance"] >= cost:
                 self.data["balance"] -= cost
                 
@@ -127,6 +144,24 @@ class Portfolio:
                 return False, "Insufficient position"
         
         return False, "Invalid action"
+
+    def check_stop_loss(self, current_prices):
+        """
+        Checks all positions against current prices.
+        Returns a list of (symbol, quantity, reason) to sell.
+        """
+        sells_needed = []
+        for symbol, info in self.data["positions"].items():
+            avg_price = info["avg_price"]
+            current_price = current_prices.get(symbol)
+
+            if current_price:
+                pct_change = (current_price - avg_price) / avg_price
+                if pct_change <= -self.STOP_LOSS_PCT:
+                    reason = f"STOP LOSS TRIGGERED: Dropped {pct_change*100:.2f}% (Limit: -{self.STOP_LOSS_PCT*100}%)"
+                    sells_needed.append((symbol, info["qty"], reason))
+
+        return sells_needed
 
     def _record_trade(self, action, symbol, price, quantity, reason):
         trade = {
