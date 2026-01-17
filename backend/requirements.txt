@@ -1,0 +1,8 @@
+fastapi
+uvicorn
+crewai
+crewai-tools
+crawl4ai
+duckduckgo-search
+python-dotenv
+pydantic
