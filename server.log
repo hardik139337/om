@@ -1,0 +1,23 @@
+/Users/om/git/om/backend/venv/lib/python3.14/site-packages/langchain_core/pydantic_v1/__init__.py:15: UserWarning: Core Pydantic V1 functionality isn't compatible with Python 3.14 or greater.
+  from pydantic.v1 import *  # noqa: F403 # type: ignore
+INFO:     Started server process [2566]
+INFO:     Waiting for application startup.
+INFO:     Application startup complete.
+INFO:     Uvicorn running on http://0.0.0.0:8000 (Press CTRL+C to quit)
+WARNING: CrewAI import failed (unable to infer type for attribute "llm_output"). Using Mock mode.
+INFO:     127.0.0.1:49706 - "POST /analyze HTTP/1.1" 200 OK
+INFO:     127.0.0.1:49710 - "GET /auto/status HTTP/1.1" 200 OK
+INFO:     127.0.0.1:49727 - "GET / HTTP/1.1" 200 OK
+INFO:     127.0.0.1:49727 - "GET /auto/status HTTP/1.1" 200 OK
+INFO:     127.0.0.1:49727 - "GET /auto/status HTTP/1.1" 200 OK
+INFO:     127.0.0.1:49727 - "GET /auto/status HTTP/1.1" 200 OK
+INFO:     127.0.0.1:49727 - "GET /auto/status HTTP/1.1" 200 OK
+INFO:     127.0.0.1:49727 - "GET /auto/status HTTP/1.1" 200 OK
+INFO:     127.0.0.1:49727 - "GET /auto/status HTTP/1.1" 200 OK
+INFO:     127.0.0.1:49727 - "GET /auto/status HTTP/1.1" 200 OK
+INFO:     127.0.0.1:49727 - "GET /auto/status HTTP/1.1" 200 OK
+INFO:     127.0.0.1:49727 - "GET /auto/status HTTP/1.1" 200 OK
+INFO:     127.0.0.1:49727 - "GET /auto/status HTTP/1.1" 200 OK
+INFO:     127.0.0.1:49727 - "GET /auto/status HTTP/1.1" 200 OK
+INFO:     127.0.0.1:49727 - "GET /auto/status HTTP/1.1" 200 OK
+INFO:     127.0.0.1:49727 - "GET /auto/status HTTP/1.1" 200 OK

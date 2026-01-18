@@ -1,0 +1,40 @@
+{
+    "balance": 972995.0901136493,
+    "positions": {},
+    "trade_history": [
+        {
+            "timestamp": "2026-01-18T09:02:07.899575",
+            "action": "BUY",
+            "symbol": "RELIANCE",
+            "price": 2980.318981361338,
+            "qty": 67,
+            "reason": "Backtest Signal"
+        },
+        {
+            "timestamp": "2026-01-18T09:02:07.899882",
+            "action": "SELL",
+            "symbol": "RELIANCE",
+            "price": 2883.526898253102,
+            "qty": 67,
+            "reason": "Backtest Signal"
+        },
+        {
+            "timestamp": "2026-01-18T09:02:07.900961",
+            "action": "BUY",
+            "symbol": "RELIANCE",
+            "price": 2485.7164333832684,
+            "qty": 79,
+            "reason": "Backtest Signal"
+        },
+        {
+            "timestamp": "2026-01-18T09:02:07.901252",
+            "action": "SELL",
+            "symbol": "RELIANCE",
+            "price": 2225.9716192301194,
+            "qty": 79,
+            "reason": "STOP LOSS TRIGGERED at 2225.9716192301194"
+        }
+    ],
+    "realized_profit": -27004.90988635059,
+    "starting_balance": 1000000.0
+}

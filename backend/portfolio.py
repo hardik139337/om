@@ -49,6 +49,8 @@ class Portfolio:
         for symbol, info in positions.items():
             qty = info["qty"]
             avg_price = info["avg_price"]
+            stop_loss = info.get("stop_loss", 0.0)
+            
             current_price = current_prices.get(symbol, avg_price) if current_prices else avg_price
             
             position_value = qty * current_price
@@ -62,6 +64,7 @@ class Portfolio:
                 "qty": qty,
                 "avg_price": avg_price,
                 "current_price": current_price,
+                "stop_loss": stop_loss,
                 "value": position_value,
                 "pnl": pnl
             })
@@ -85,39 +88,55 @@ class Portfolio:
             "drawdown_hit": drawdown_hit
         }
 
-    def check_risk(self, action, symbol, price, quantity, total_portfolio_value):
+    def check_stop_losses(self, current_prices):
+        """
+        Checks if any position has hit its stop loss.
+        Returns a list of tuples (symbol, quantity, current_price, reason) to be sold.
+        """
+        triggered = []
+        for symbol, info in self.data["positions"].items():
+            if symbol in current_prices:
+                price = current_prices[symbol]
+                stop_loss = info.get("stop_loss", 0.0)
+                if stop_loss > 0 and price <= stop_loss:
+                    triggered.append((symbol, info["qty"], price, f"STOP LOSS TRIGGERED at {price}"))
+        return triggered
+
+    def check_risk(self, action, symbol, price, quantity, total_portfolio_value, stop_loss=0.0):
         """
         Returns (True, "") if risk check passes, or (False, "Reason") if it fails.
         """
         if action == "BUY":
             cost = price * quantity
             # 1. Max Position Limit
-            # Estimate new position value
             current_pos_qty = self.data["positions"].get(symbol, {}).get("qty", 0)
-            new_pos_value = (current_pos_qty * price) + cost # Using current price for valuation
+            new_pos_value = ((current_pos_qty + quantity) * price)
             
             if new_pos_value > (total_portfolio_value * self.max_position_percent):
                 return False, f"Risk Alert: Position size would exceed {self.max_position_percent*100}% limit."
 
-        # 2. Max Drawdown (Global check)
-        # We can check based on realized profit here, but usually this stops the whole loop.
-        # This check is better done in the main loop or via get_status().
-        
+            # 2. Risk Per Trade (Optional but good)
+            # If stop loss is provided, check if loss exceeds X% of capital
+            if stop_loss > 0:
+                risk_per_share = price - stop_loss
+                total_risk = risk_per_share * quantity
+                max_risk = total_portfolio_value * 0.02 # Max 2% risk per trade
+                if total_risk > max_risk:
+                    return False, f"Risk Alert: Trade risk ({total_risk:.2f}) exceeds 2% limit ({max_risk:.2f})"
+
         return True, ""
 
-    def execute_trade(self, action, symbol, price, quantity, reason=""):
+    def execute_trade(self, action, symbol, price, quantity, reason="", stop_loss=0.0):
         if quantity <= 0:
             return False, "Quantity must be positive"
 
-        # Calculate approximate total portfolio value for risk check
-        # (Balance + value of positions at current cost basis - rough approx)
-        # Ideally, we should pass current prices, but for now we use avg_price for other positions.
+        # Calculate total portfolio value for risk check
         current_value = self.data["balance"]
         for s, p in self.data["positions"].items():
             current_value += p["qty"] * p["avg_price"]
             
         # Risk Check
-        passed, risk_msg = self.check_risk(action, symbol, price, quantity, current_value)
+        passed, risk_msg = self.check_risk(action, symbol, price, quantity, current_value, stop_loss)
         if not passed:
             return False, risk_msg
 
@@ -129,7 +148,7 @@ class Portfolio:
                 
                 # Update position
                 if symbol not in self.data["positions"]:
-                    self.data["positions"][symbol] = {"qty": 0, "avg_price": 0.0}
+                    self.data["positions"][symbol] = {"qty": 0, "avg_price": 0.0, "stop_loss": 0.0}
                 
                 curr_qty = self.data["positions"][symbol]["qty"]
                 curr_avg = self.data["positions"][symbol]["avg_price"]
@@ -139,10 +158,13 @@ class Portfolio:
                 
                 self.data["positions"][symbol]["qty"] += quantity
                 self.data["positions"][symbol]["avg_price"] = new_avg
+                # Update stop loss only if provided (or keep existing if stricter? For now, overwrite if provided)
+                if stop_loss > 0:
+                    self.data["positions"][symbol]["stop_loss"] = stop_loss
                 
                 self._record_trade("BUY", symbol, price, quantity, reason)
                 self._save_portfolio()
-                return True, f"Bought {quantity} {symbol} at {price}"
+                return True, f"Bought {quantity} {symbol} at {price} (SL: {stop_loss})"
             else:
                 return False, "Insufficient funds"
 

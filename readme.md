@@ -1,10 +1,5 @@
-key=bd303840c1af42f295da8857b0d8eada.Hi5K64XZtnFu9x4R
-url=https://api.z.ai/api/coding/paas/v4
-model=glm-4.7
+# AI Trading System
 
+**⚠️ PROJECT COMPLETE ⚠️**
 
-
-crawl4ai
-kite
-crewai 
-nextjs# om
+Please refer to **[README_FINAL.md](README_FINAL.md)** for the official User Manual, Startup Instructions, and System Architecture details.

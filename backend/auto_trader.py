@@ -62,9 +62,14 @@ class AutoTrader:
         print("Auto-Trader Loop Started")
         while self.running:
             try:
-                # Check status (Profit Target & Risk)
+                # 1. Update prices and Check Status
+                # Update all prices first to ensure accurate portfolio valuation
+                for s in self.watched_symbols:
+                    self._get_current_price(s)
+                
                 status = self.portfolio.get_status(self.prices)
                 
+                # Check Global Constraints
                 if status["target_reached"]:
                     print("SUCCESS: Profit Target Reached! Stopping trading.")
                     self.running = False
@@ -75,32 +80,67 @@ class AutoTrader:
                     self.running = False
                     break
 
-                # Pick a random symbol to analyze
+                # 2. Check Stop Losses (Continuous Monitoring)
+                triggered_stops = self.portfolio.check_stop_losses(self.prices)
+                for symbol, qty, price, reason in triggered_stops:
+                    print(f"EXECUTING STOP LOSS for {symbol}")
+                    self.portfolio.execute_trade("SELL", symbol, price, qty, reason)
+
+                # 3. Analyze Opportunity
                 symbol = random.choice(self.watched_symbols)
-                price = self._get_current_price(symbol)
+                price = self.prices[symbol]
                 print(f"Analyzing {symbol} at {price:.2f}...")
 
-                decision = self._analyze_stock(symbol)
+                decision = self._analyze_stock(symbol, price)
                 
                 if decision:
                     action = decision.get("action", "HOLD").upper()
-                    qty = int(decision.get("quantity", 0))
                     reason = decision.get("reason", "No reason provided")
+                    stop_loss = float(decision.get("stop_loss", 0.0))
+                    take_profit = float(decision.get("take_profit", 0.0))
                     
-                    if action == "BUY" and qty > 0:
-                        success, msg = self.portfolio.execute_trade("BUY", symbol, price, qty, reason)
-                        if success:
-                            print(f"Executed BUY: {msg}")
+                    if action == "BUY":
+                        # Dynamic Position Sizing based on Risk
+                        # Risk per share = Entry - StopLoss
+                        # Total Risk Allowed = 1-2% of Portfolio Balance
+                        
+                        risk_per_share = price - stop_loss
+                        if risk_per_share > 0:
+                            portfolio_balance = status["balance"]
+                            risk_amount = portfolio_balance * 0.02 # 2% risk
+                            qty = int(risk_amount / risk_per_share)
+                            
+                            # Sanity check: cap at 10% of portfolio just in case SL is too tight
+                            # max_capital = portfolio_balance * 0.10
+                            # if qty * price > max_capital:
+                            #     qty = int(max_capital / price)
+                            
+                            if qty > 0:
+                                success, msg = self.portfolio.execute_trade("BUY", symbol, price, qty, reason, stop_loss=stop_loss)
+                                if success:
+                                    print(f"Executed BUY: {msg}")
+                                else:
+                                    print(f"BUY Failed: {msg}")
+                            else:
+                                print(f"Skipping BUY: Calculated quantity is 0 (Risk too high or SL too close)")
                         else:
-                            print(f"BUY Failed: {msg}")
-                    elif action == "SELL" and qty > 0:
-                        success, msg = self.portfolio.execute_trade("SELL", symbol, price, qty, reason)
-                        if success:
-                            print(f"Executed SELL: {msg}")
+                            print(f"Skipping BUY: Invalid Stop Loss {stop_loss} for Price {price}")
+
+                    elif action == "SELL":
+                        # For SELL, we just close the position if we have one
+                        # The agent might suggest selling based on news even if SL isn't hit
+                        qty = decision.get("quantity", 0) # Use agent suggestion or sell all?
+                        # Let's check current position
+                        current_pos = list(filter(lambda p: p['symbol'] == symbol, status['positions']))
+                        if current_pos:
+                            qty_to_sell = current_pos[0]['qty'] # Sell all for now
+                            success, msg = self.portfolio.execute_trade("SELL", symbol, price, qty_to_sell, reason)
+                            if success:
+                                print(f"Executed SELL: {msg}")
                         else:
-                            print(f"SELL Failed: {msg}")
+                            print("Signal SELL but no position held.")
                     else:
-                        print(f"Decision: {action} (Qty: {qty}) - {reason}")
+                        print(f"Decision: {action} - {reason}")
 
                 # Sleep interval
                 time.sleep(10) 
@@ -109,16 +149,75 @@ class AutoTrader:
                 print(f"Error in trading loop: {e}")
                 time.sleep(5)
 
-    def _analyze_stock(self, symbol):
+    def _analyze_stock(self, symbol, current_price=0.0):
+        symbol_context = f"{symbol} (Current Price: {current_price})"
+        
         if not CREWAI_AVAILABLE:
-            # Mock analysis
-            actions = ["BUY", "SELL", "HOLD"]
-            return {
-                "action": random.choice(actions),
-                "quantity": random.randint(1, 10),
-                "confidence": 0.5,
-                "reason": "Mock random decision (CrewAI missing)"
-            }
+            # Fallback: "Heuristic AI" Mode (News-Driven without LLM)
+            # Use the real SearchTool to get news, then apply basic sentiment logic
+            try:
+                from tools.search_tool import SearchTool
+                tool = SearchTool()
+                news_json = tool._run(symbol)
+                news_items = json.loads(news_json)
+                
+                sentiment_score = 0
+                bullish_keywords = ["buy", "gain", "jump", "growth", "profit", "rise", "record", "high", "upgrade"]
+                bearish_keywords = ["sell", "loss", "drop", "fall", "crash", "down", "low", "downgrade", "weak"]
+                
+                headlines = []
+                for item in news_items:
+                    title = item.get("title", "").lower()
+                    headlines.append(title)
+                    for word in bullish_keywords:
+                        if word in title:
+                            sentiment_score += 1
+                    for word in bearish_keywords:
+                        if word in title:
+                            sentiment_score -= 1
+                
+                print(f"  > News Analysis for {symbol}: Score {sentiment_score}")
+                # print(f"  > Headlines: {headlines[:2]}") # Debug
+                
+                action = "HOLD"
+                confidence = 0.5
+                reason = "News sentiment is neutral."
+                
+                if sentiment_score >= 1:
+                    action = "BUY"
+                    confidence = 0.7 + (min(sentiment_score, 5) * 0.05)
+                    reason = f"Positive news sentiment (Score: {sentiment_score})"
+                elif sentiment_score <= -1:
+                    action = "SELL"
+                    confidence = 0.7 + (abs(min(sentiment_score, -5)) * 0.05)
+                    reason = f"Negative news sentiment (Score: {sentiment_score})"
+                    
+                # Calculate SL/TP
+                stop_loss = current_price * 0.95 if current_price > 0 else 0
+                take_profit = current_price * 1.10 if current_price > 0 else 0
+                
+                return {
+                    "action": action,
+                    "quantity": random.randint(1, 10), # Will be overridden by risk manager
+                    "stop_loss": stop_loss,
+                    "take_profit": take_profit,
+                    "confidence": confidence,
+                    "reason": reason
+                }
+                
+            except Exception as e:
+                print(f"Heuristic Analysis Failed: {e}")
+                # Fallback to random if search fails
+                actions = ["BUY", "SELL", "HOLD"]
+                action = random.choice(actions)
+                return {
+                    "action": action,
+                    "quantity": random.randint(1, 10),
+                    "stop_loss": current_price * 0.95,
+                    "take_profit": current_price * 1.10,
+                    "confidence": 0.5,
+                    "reason": "Random fallback (News fetch error)"
+                }
 
         try:
             agents = trading_agents()
@@ -128,9 +227,9 @@ class AutoTrader:
             analyst = agents.market_analyst()
             trader = agents.trader()
             
-            research_task = tasks.research_news(researcher, symbol)
-            analysis_task = tasks.analyze_sentiment(analyst, symbol)
-            trade_task = tasks.recommend_trade(trader, symbol)
+            research_task = tasks.research_news(researcher, symbol_context)
+            analysis_task = tasks.analyze_sentiment(analyst, symbol_context)
+            trade_task = tasks.recommend_trade(trader, symbol_context)
             
             crew = Crew(
                 agents=[researcher, analyst, trader],
@@ -146,7 +245,16 @@ class AutoTrader:
             json_match = re.search(r'\{.*\}', result_str, re.DOTALL)
             if json_match:
                 json_str = json_match.group(0)
-                return json.loads(json_str)
+                try:
+                    return json.loads(json_str)
+                except json.JSONDecodeError:
+                     # Try to clean up common json errors from LLMs
+                    import ast
+                    try:
+                        return ast.literal_eval(json_str)
+                    except:
+                        print(f"Failed to parse JSON: {json_str}")
+                        return None
             else:
                 print(f"Could not parse JSON from Crew output: {result_str}")
                 return None

@@ -51,21 +51,52 @@ def analyze_stock(request: TradeRequest):
     stock_symbol = request.stock_symbol
     
     if not CREWAI_AVAILABLE:
-        # Mock Response for Testing
-        import time
-        time.sleep(2) # Simulate work
-        return {
-            "result": f"""**MOCK ANALYSIS FOR {stock_symbol}**
+        # Heuristic Analysis (Real-Time News)
+        try:
+            from tools.search_tool import SearchTool
+            import json
             
-            **Note**: Backend is running in FALLBACK mode.
+            tool = SearchTool()
+            news_json = tool._run(stock_symbol)
+            news_items = json.loads(news_json)
             
-            **Recommendation**: HOLD
+            sentiment_score = 0
+            bullish_keywords = ["buy", "gain", "jump", "growth", "profit", "rise", "record", "high", "upgrade"]
+            bearish_keywords = ["sell", "loss", "drop", "fall", "crash", "down", "low", "downgrade", "weak"]
             
-            **Reasoning**:
-            - Market sentiment is neutral.
-            - Please ensure dependencies are installed.
-            """
-        }
+            headlines_text = ""
+            for item in news_items:
+                title = item.get("title", "")
+                link = item.get("link", "#")
+                headlines_text += f"- [{title}]({link})\n"
+                
+                title_lower = title.lower()
+                for word in bullish_keywords:
+                    if word in title_lower: sentiment_score += 1
+                for word in bearish_keywords:
+                    if word in title_lower: sentiment_score -= 1
+            
+            recommendation = "HOLD"
+            if sentiment_score >= 1: recommendation = "BUY"
+            elif sentiment_score <= -1: recommendation = "SELL"
+            
+            return {
+                "result": f"""**REAL-TIME NEWS ANALYSIS FOR {stock_symbol}**
+                
+                **Recommendation**: {recommendation} (Score: {sentiment_score})
+                
+                **Key Headlines**:
+                {headlines_text}
+                
+                **Reasoning**:
+                Based on real-time news sentiment analysis. 
+                (Running in Heuristic Mode - No LLM connected)
+                """
+            }
+        except Exception as e:
+            return {
+                "result": f"Analysis Failed: {str(e)}"
+            }
 
     # Real Agent Logic (Manual Run)
     agents = trading_agents()

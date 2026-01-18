@@ -1,0 +1,22 @@
+{
+    "balance": 992976.0452801596,
+    "positions": {
+        "TCS": {
+            "qty": 2,
+            "avg_price": 3511.9773599202317,
+            "stop_loss": 3336.37849192422
+        }
+    },
+    "trade_history": [
+        {
+            "timestamp": "2026-01-18T08:41:43.849491",
+            "action": "BUY",
+            "symbol": "TCS",
+            "price": 3511.9773599202317,
+            "qty": 2,
+            "reason": "Mock random decision (CrewAI missing)"
+        }
+    ],
+    "realized_profit": 0.0,
+    "starting_balance": 1000000.0
+}

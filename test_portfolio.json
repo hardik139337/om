@@ -1,0 +1,24 @@
+{
+    "balance": 99940.0,
+    "positions": {},
+    "trade_history": [
+        {
+            "timestamp": "2026-01-18T08:54:26.325417",
+            "action": "BUY",
+            "symbol": "TEST_STOCK",
+            "price": 100.0,
+            "qty": 10,
+            "reason": "Test Buy"
+        },
+        {
+            "timestamp": "2026-01-18T08:54:26.325654",
+            "action": "SELL",
+            "symbol": "TEST_STOCK",
+            "price": 94.0,
+            "qty": 10,
+            "reason": "STOP LOSS TRIGGERED at 94.0"
+        }
+    ],
+    "realized_profit": -60.0,
+    "starting_balance": 100000.0
+}

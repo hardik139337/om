@@ -18,11 +18,11 @@ class TradingTasks:
     def recommend_trade(self, agent, stock_symbol):
         return Task(
             description=f'Based on the news summary and sentiment analysis for {stock_symbol}, provide a clear recommendation: BUY, SELL, or HOLD. '
-                        f'You must also recommend a quantity (simulate a percentage of portfolio, e.g., 1-100 shares). '
-                        f'Return the output strictly as a JSON object with keys: "action" (BUY/SELL/HOLD), "quantity" (int), "confidence" (0-1), "reason" (string). '
+                        f'You must also recommend a quantity (simulate a percentage of portfolio, e.g., 1-100 shares), a "stop_loss" price (critical), and a "take_profit" price. '
+                        f'Return the output strictly as a JSON object with keys: "action" (BUY/SELL/HOLD), "quantity" (int), "stop_loss" (float), "take_profit" (float), "confidence" (0-1), "reason" (string). '
                         f'Do not add any markdown formatting.',
             agent=agent,
-            expected_output='A valid JSON object string. Example: {"action": "BUY", "quantity": 50, "confidence": 0.85, "reason": "Positive earnings report"}'
+            expected_output='A valid JSON object string. Example: {"action": "BUY", "quantity": 50, "stop_loss": 140.5, "take_profit": 160.0, "confidence": 0.85, "reason": "Positive earnings report"}'
         )
 
 def trading_tasks():
