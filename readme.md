@@ -7,4 +7,4 @@ model=glm-4.7
 crawl4ai
 kite
 crewai 
-nextjs
+nextjs# om

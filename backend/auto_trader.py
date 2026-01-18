@@ -12,7 +12,7 @@ try:
     from agents import trading_agents
     from tasks import trading_tasks
     CREWAI_AVAILABLE = True
-except ImportError:
+except Exception:
     CREWAI_AVAILABLE = False
 
 class AutoTrader:
@@ -62,10 +62,16 @@ class AutoTrader:
         print("Auto-Trader Loop Started")
         while self.running:
             try:
-                # Check profit target
+                # Check status (Profit Target & Risk)
                 status = self.portfolio.get_status(self.prices)
-                if status["total_profit"] >= 1000000:
-                    print("TARGET REACHED! Stopping trading.")
+                
+                if status["target_reached"]:
+                    print("SUCCESS: Profit Target Reached! Stopping trading.")
+                    self.running = False
+                    break
+                
+                if status.get("drawdown_hit", False):
+                    print("RISK ALERT: Max Drawdown Limit Hit! Stopping trading to preserve capital.")
                     self.running = False
                     break
 
@@ -83,14 +89,20 @@ class AutoTrader:
                     
                     if action == "BUY" and qty > 0:
                         success, msg = self.portfolio.execute_trade("BUY", symbol, price, qty, reason)
-                        print(f"Executed BUY: {msg}")
+                        if success:
+                            print(f"Executed BUY: {msg}")
+                        else:
+                            print(f"BUY Failed: {msg}")
                     elif action == "SELL" and qty > 0:
                         success, msg = self.portfolio.execute_trade("SELL", symbol, price, qty, reason)
-                        print(f"Executed SELL: {msg}")
+                        if success:
+                            print(f"Executed SELL: {msg}")
+                        else:
+                            print(f"SELL Failed: {msg}")
                     else:
                         print(f"Decision: {action} (Qty: {qty}) - {reason}")
 
-                # Sleep interval (short for demo purposes)
+                # Sleep interval
                 time.sleep(10) 
                 
             except Exception as e:

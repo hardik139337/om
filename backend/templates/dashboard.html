@@ -1,0 +1,258 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AI Trading Agent</title>
+    <style>
+        body { font-family: sans-serif; background-color: #111827; color: #fff; margin: 0; padding: 2rem; display: flex; justify-content: center; }
+        .container { max-width: 1024px; width: 100%; display: flex; flex-direction: column; gap: 2rem; }
+        header { text-align: center; margin-bottom: 1rem; }
+        h1 { font-size: 2.5rem; font-weight: 800; background: linear-gradient(to right, #60a5fa, #9333ea); -webkit-background-clip: text; color: transparent; margin: 0; }
+        p.subtitle { color: #9ca3af; font-size: 1.125rem; }
+        
+        .card { background-color: #1f2937; padding: 2rem; border-radius: 1rem; border: 1px solid #374151; box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1); }
+        .flex-row { display: flex; justify-content: space-between; align-items: center; }
+        .grid-4 { display: grid; grid-template-columns: repeat(2, 1fr); gap: 1rem; margin-top: 1rem; }
+        @media (min-width: 768px) { .grid-4 { grid-template-columns: repeat(4, 1fr); } }
+        
+        .stat-box { background-color: #374151; padding: 1rem; border-radius: 0.75rem; }
+        .stat-label { color: #9ca3af; font-size: 0.875rem; margin-bottom: 0.25rem; }
+        .stat-value { font-size: 1.5rem; font-weight: 700; }
+        .text-green { color: #4ade80; }
+        .text-red { color: #f87171; }
+        .text-blue { color: #60a5fa; }
+        .text-purple { color: #c084fc; }
+        .text-yellow { color: #facc15; }
+
+        button { padding: 0.75rem 1.5rem; border-radius: 0.75rem; font-weight: 700; border: none; cursor: pointer; transition: all 0.2s; color: white; }
+        .btn-green { background-color: #22c55e; }
+        .btn-green:hover { background-color: #16a34a; }
+        .btn-red { background-color: #ef4444; }
+        .btn-red:hover { background-color: #dc2626; }
+        .btn-blue { background: linear-gradient(to right, #3b82f6, #9333ea); }
+        .btn-blue:disabled { opacity: 0.5; cursor: not-allowed; }
+
+        input[type="text"] { background-color: #111827; border: 1px solid #4b5563; color: white; padding: 1rem; border-radius: 0.75rem; width: 100%; font-size: 1.125rem; box-sizing: border-box; }
+        
+        table { width: 100%; text-align: left; border-collapse: collapse; margin-top: 1rem; }
+        th { padding: 0.75rem 1rem; color: #9ca3af; background-color: #374151; font-size: 0.875rem; }
+        td { padding: 0.75rem 1rem; border-bottom: 1px solid #374151; font-size: 0.875rem; }
+        
+        .log-box { background-color: #000; color: #4ade80; font-family: monospace; font-size: 0.875rem; padding: 1rem; border-radius: 0.5rem; border: 1px solid #374151; height: 16rem; overflow-y: auto; }
+        .result-box { background-color: #1f2937; padding: 1.5rem; border-radius: 0.5rem; border: 1px solid #374151; color: #d1d5db; white-space: pre-wrap; }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <header>
+            <h1>AI Trading Agent</h1>
+            <p class="subtitle">Autonomous News-Based Trading System (Monolith)</p>
+        </header>
+
+        <!-- Auto Trading Section -->
+        <div class="card">
+            <div class="flex-row">
+                <div>
+                    <h2 style="margin:0;">Autonomous Trading Mode</h2>
+                    <p style="color:#9ca3af; margin:0.5rem 0 0;">Target: ₹10 Lakhs Profit</p>
+                </div>
+                <button id="toggleBtn" onclick="toggleAutoTrading()" class="btn-green">START AUTO-TRADING</button>
+            </div>
+
+            <div class="grid-4">
+                <div class="stat-box">
+                    <div class="stat-label">Total Profit</div>
+                    <div class="stat-value" id="totalProfit">₹0.00</div>
+                </div>
+                <div class="stat-box">
+                    <div class="stat-label">Current Balance</div>
+                    <div class="stat-value text-blue" id="balance">₹0.00</div>
+                </div>
+                <div class="stat-box">
+                    <div class="stat-label">Portfolio Value</div>
+                    <div class="stat-value text-purple" id="totalValue">₹0.00</div>
+                </div>
+                <div class="stat-box">
+                    <div class="stat-label">System Status</div>
+                    <div class="stat-value text-yellow" id="systemStatus">IDLE</div>
+                </div>
+            </div>
+
+            <div id="positionsContainer" style="margin-top: 1.5rem; display: none;">
+                <h3 style="margin-bottom: 0.5rem;">Current Positions</h3>
+                <div style="overflow-x: auto;">
+                    <table>
+                        <thead>
+                            <tr>
+                                <th>Symbol</th>
+                                <th>Qty</th>
+                                <th>Avg Price</th>
+                                <th>Current</th>
+                                <th>PnL</th>
+                            </tr>
+                        </thead>
+                        <tbody id="positionsTable"></tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+
+        <!-- Manual Analysis -->
+        <div class="card">
+            <h2 style="margin-top:0;">Manual Analysis</h2>
+            <div style="display: flex; gap: 1rem; flex-wrap: wrap;">
+                <input type="text" id="symbolInput" placeholder="Enter Stock Symbol (e.g., RELIANCE)">
+                <button onclick="analyzeStock()" id="analyzeBtn" class="btn-blue" style="flex-shrink: 0;">Start Analysis</button>
+            </div>
+        </div>
+
+        <!-- Logs & Results -->
+        <div style="display: grid; grid-template-columns: 1fr; gap: 2rem;">
+            <div>
+                <h3>Agent Activity</h3>
+                <div class="log-box" id="logBox">
+                    <div>Ready to start...</div>
+                </div>
+            </div>
+            <div id="resultContainer" style="display:none;">
+                <h3>Analysis Result</h3>
+                <div class="result-box" id="resultContent"></div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        let autoRunning = false;
+        let pollInterval = null;
+
+        function formatCurrency(num) {
+            return new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR' }).format(num);
+        }
+
+        function addLog(msg) {
+            const box = document.getElementById('logBox');
+            const div = document.createElement('div');
+            div.textContent = `[${new Date().toLocaleTimeString()}] ${msg}`;
+            box.appendChild(div);
+            box.scrollTop = box.scrollHeight;
+        }
+
+        async function updateStatus() {
+            try {
+                const res = await fetch('/auto/status');
+                const data = await res.json();
+                
+                autoRunning = data.running;
+                const p = data.portfolio;
+
+                // Update Button
+                const btn = document.getElementById('toggleBtn');
+                if (autoRunning) {
+                    btn.textContent = "STOP TRADING";
+                    btn.className = "btn-red";
+                } else {
+                    btn.textContent = "START AUTO-TRADING";
+                    btn.className = "btn-green";
+                }
+
+                // Update Stats
+                const profitEl = document.getElementById('totalProfit');
+                profitEl.textContent = formatCurrency(p.total_profit);
+                profitEl.className = `stat-value ${p.total_profit >= 0 ? 'text-green' : 'text-red'}`;
+
+                document.getElementById('balance').textContent = formatCurrency(p.balance);
+                document.getElementById('totalValue').textContent = formatCurrency(p.total_value);
+
+                const statusEl = document.getElementById('systemStatus');
+                if (p.target_reached) {
+                    statusEl.textContent = "GOAL REACHED!";
+                    statusEl.className = "stat-value text-green";
+                } else if (p.drawdown_hit) {
+                    statusEl.textContent = "RISK STOPPED";
+                    statusEl.className = "stat-value text-red";
+                } else {
+                    statusEl.textContent = autoRunning ? "ACTIVE" : "IDLE";
+                    statusEl.className = `stat-value ${autoRunning ? 'text-green' : 'text-yellow'}`;
+                }
+
+                // Update Positions
+                const tableBody = document.getElementById('positionsTable');
+                const container = document.getElementById('positionsContainer');
+                
+                if (p.positions && p.positions.length > 0) {
+                    container.style.display = 'block';
+                    tableBody.innerHTML = p.positions.map(pos => `
+                        <tr>
+                            <td>${pos.symbol}</td>
+                            <td>${pos.qty}</td>
+                            <td>${formatCurrency(pos.avg_price)}</td>
+                            <td>${formatCurrency(pos.current_price)}</td>
+                            <td class="${pos.pnl >= 0 ? 'text-green' : 'text-red'}">${formatCurrency(pos.pnl)}</td>
+                        </tr>
+                    `).join('');
+                } else {
+                    container.style.display = 'none';
+                }
+
+            } catch (e) {
+                console.error("Status poll failed", e);
+            }
+        }
+
+        async function toggleAutoTrading() {
+            const endpoint = autoRunning ? '/auto/stop' : '/auto/start';
+            try {
+                await fetch(endpoint, { method: 'POST' });
+                await updateStatus(); // Immediate update
+            } catch (e) {
+                addLog("Error toggling auto-trader");
+            }
+        }
+
+        async function analyzeStock() {
+            const input = document.getElementById('symbolInput');
+            const symbol = input.value.toUpperCase();
+            if (!symbol) return;
+
+            const btn = document.getElementById('analyzeBtn');
+            const resultBox = document.getElementById('resultContent');
+            const resultContainer = document.getElementById('resultContainer');
+
+            btn.disabled = true;
+            btn.textContent = "Analyzing...";
+            addLog(`Starting manual analysis for ${symbol}...`);
+            resultContainer.style.display = 'none';
+
+            try {
+                const res = await fetch('/analyze', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ stock_symbol: symbol })
+                });
+                
+                const data = await res.json();
+                
+                if (data.result) {
+                    // Simple markdown cleanup for display
+                    resultBox.textContent = data.result;
+                    resultContainer.style.display = 'block';
+                    addLog(`Analysis finished for ${symbol}.`);
+                } else {
+                    addLog(`Analysis failed or returned empty.`);
+                }
+
+            } catch (e) {
+                addLog(`Error analyzing ${symbol}: ${e}`);
+            } finally {
+                btn.disabled = false;
+                btn.textContent = "Start Analysis";
+            }
+        }
+
+        // Start polling
+        setInterval(updateStatus, 2000);
+        updateStatus();
+    </script>
+</body>
+</html>

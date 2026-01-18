@@ -1,5 +1,7 @@
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.templating import Jinja2Templates
+from fastapi.responses import HTMLResponse
 from pydantic import BaseModel
 import os
 from auto_trader import AutoTrader
@@ -10,19 +12,22 @@ try:
     from agents import trading_agents
     from tasks import trading_tasks
     CREWAI_AVAILABLE = True
-except ImportError:
+except Exception as e:
     CREWAI_AVAILABLE = False
-    print("WARNING: CrewAI not found. Using Mock mode.")
+    print(f"WARNING: CrewAI import failed ({e}). Using Mock mode.")
 
 app = FastAPI()
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:3000"],
+    allow_origins=["*"],
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+# Setup Templates
+templates = Jinja2Templates(directory="templates")
 
 # Initialize AutoTrader (Singleton)
 trader_system = AutoTrader()
@@ -30,7 +35,11 @@ trader_system = AutoTrader()
 class TradeRequest(BaseModel):
     stock_symbol: str
 
-@app.get("/")
+@app.get("/", response_class=HTMLResponse)
+def read_root(request: Request):
+    return templates.TemplateResponse("dashboard.html", {"request": request})
+
+@app.get("/health")
 def health_check():
     return {"status": "ok", "service": "AI Trading Agent"}
 

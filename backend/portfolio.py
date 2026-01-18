@@ -5,8 +5,10 @@ from datetime import datetime
 PORTFOLIO_FILE = "portfolio.json"
 
 class Portfolio:
-    def __init__(self, starting_balance=1000000.0):
+    def __init__(self, starting_balance=1000000.0, max_position_percent=0.20, max_drawdown_percent=0.15):
         self.starting_balance = starting_balance
+        self.max_position_percent = max_position_percent
+        self.max_drawdown_percent = max_drawdown_percent
         self.file_path = PORTFOLIO_FILE
         self.data = self._load_portfolio()
 
@@ -66,6 +68,11 @@ class Portfolio:
 
         total_profit = (total_value - self.data["starting_balance"])
         
+        # Check Drawdown
+        drawdown_hit = False
+        if total_profit < -(self.data["starting_balance"] * self.max_drawdown_percent):
+            drawdown_hit = True
+
         return {
             "balance": balance,
             "total_value": total_value,
@@ -74,12 +81,45 @@ class Portfolio:
             "total_profit": total_profit,
             "positions": portfolio_details,
             "trade_history": self.data["trade_history"],
-            "target_reached": total_profit >= 1000000
+            "target_reached": total_profit >= 1000000,
+            "drawdown_hit": drawdown_hit
         }
+
+    def check_risk(self, action, symbol, price, quantity, total_portfolio_value):
+        """
+        Returns (True, "") if risk check passes, or (False, "Reason") if it fails.
+        """
+        if action == "BUY":
+            cost = price * quantity
+            # 1. Max Position Limit
+            # Estimate new position value
+            current_pos_qty = self.data["positions"].get(symbol, {}).get("qty", 0)
+            new_pos_value = (current_pos_qty * price) + cost # Using current price for valuation
+            
+            if new_pos_value > (total_portfolio_value * self.max_position_percent):
+                return False, f"Risk Alert: Position size would exceed {self.max_position_percent*100}% limit."
+
+        # 2. Max Drawdown (Global check)
+        # We can check based on realized profit here, but usually this stops the whole loop.
+        # This check is better done in the main loop or via get_status().
+        
+        return True, ""
 
     def execute_trade(self, action, symbol, price, quantity, reason=""):
         if quantity <= 0:
             return False, "Quantity must be positive"
+
+        # Calculate approximate total portfolio value for risk check
+        # (Balance + value of positions at current cost basis - rough approx)
+        # Ideally, we should pass current prices, but for now we use avg_price for other positions.
+        current_value = self.data["balance"]
+        for s, p in self.data["positions"].items():
+            current_value += p["qty"] * p["avg_price"]
+            
+        # Risk Check
+        passed, risk_msg = self.check_risk(action, symbol, price, quantity, current_value)
+        if not passed:
+            return False, risk_msg
 
         cost = price * quantity
         
