@@ -3,14 +3,20 @@ import os
 from datetime import datetime
 
 PORTFOLIO_FILE = "portfolio.json"
+TARGET_PROFIT = 1000000.0  # ₹10 Lakhs
 
 class Portfolio:
-    def __init__(self, starting_balance=1000000.0, max_position_percent=0.20, max_drawdown_percent=0.15):
+    def __init__(self, starting_balance=100000.0, max_position_percent=0.20, max_drawdown_percent=0.15):
+        # Default starting balance 1 Lakh if not specified in file
         self.starting_balance = starting_balance
         self.max_position_percent = max_position_percent
         self.max_drawdown_percent = max_drawdown_percent
         self.file_path = PORTFOLIO_FILE
         self.data = self._load_portfolio()
+        
+        # Ensure starting_balance in data matches configuration or initial load
+        if "starting_balance" not in self.data:
+            self.data["starting_balance"] = self.starting_balance
 
     def _load_portfolio(self):
         if os.path.exists(self.file_path):
@@ -22,7 +28,7 @@ class Portfolio:
         
         return {
             "balance": self.starting_balance,
-            "positions": {},  # symbol: {"qty": 0, "avg_price": 0.0}
+            "positions": {},  # symbol: {"qty": 0, "avg_price": 0.0, "stop_loss": 0.0}
             "trade_history": [],
             "realized_profit": 0.0,
             "starting_balance": self.starting_balance
@@ -40,6 +46,7 @@ class Portfolio:
         balance = self.data["balance"]
         positions = self.data["positions"]
         realized_profit = self.data["realized_profit"]
+        starting_bal = self.data.get("starting_balance", self.starting_balance)
         
         total_value = balance
         unrealized_profit = 0.0
@@ -69,23 +76,29 @@ class Portfolio:
                 "pnl": pnl
             })
 
-        total_profit = (total_value - self.data["starting_balance"])
+        total_net_profit = realized_profit + unrealized_profit
         
-        # Check Drawdown
+        # Check Drawdown (Based on Peak Equity vs Current Equity is standard, but here relative to starting for simplicity/safety)
+        # Or relative to High Water Mark? Let's use simple Drawdown from Starting Balance for "Capital Preservation"
         drawdown_hit = False
-        if total_profit < -(self.data["starting_balance"] * self.max_drawdown_percent):
+        if total_net_profit < -(starting_bal * self.max_drawdown_percent):
             drawdown_hit = True
+
+        target_reached = False
+        if realized_profit >= TARGET_PROFIT:
+             target_reached = True
 
         return {
             "balance": balance,
             "total_value": total_value,
             "realized_profit": realized_profit,
             "unrealized_profit": unrealized_profit,
-            "total_profit": total_profit,
+            "total_profit": total_net_profit,
             "positions": portfolio_details,
             "trade_history": self.data["trade_history"],
-            "target_reached": total_profit >= 1000000,
-            "drawdown_hit": drawdown_hit
+            "target_reached": target_reached,
+            "drawdown_hit": drawdown_hit,
+            "target_amount": TARGET_PROFIT
         }
 
     def check_stop_losses(self, current_prices):
@@ -98,8 +111,9 @@ class Portfolio:
             if symbol in current_prices:
                 price = current_prices[symbol]
                 stop_loss = info.get("stop_loss", 0.0)
+                # If price drops below Stop Loss (for Long positions)
                 if stop_loss > 0 and price <= stop_loss:
-                    triggered.append((symbol, info["qty"], price, f"STOP LOSS TRIGGERED at {price}"))
+                    triggered.append((symbol, info["qty"], price, f"STOP LOSS TRIGGERED at {price} (SL: {stop_loss})"))
         return triggered
 
     def check_risk(self, action, symbol, price, quantity, total_portfolio_value, stop_loss=0.0):
@@ -107,22 +121,35 @@ class Portfolio:
         Returns (True, "") if risk check passes, or (False, "Reason") if it fails.
         """
         if action == "BUY":
+            # 0. Check Global Constraints
+            status = self.get_status()
+            if status["target_reached"]:
+                return False, "Target Profit Reached. Trading Halted."
+            if status["drawdown_hit"]:
+                return False, "Max Drawdown Hit. Trading Halted."
+
             cost = price * quantity
-            # 1. Max Position Limit
+            
+            # 1. Max Position Limit (Portfolio Concentration Risk)
             current_pos_qty = self.data["positions"].get(symbol, {}).get("qty", 0)
             new_pos_value = ((current_pos_qty + quantity) * price)
             
             if new_pos_value > (total_portfolio_value * self.max_position_percent):
                 return False, f"Risk Alert: Position size would exceed {self.max_position_percent*100}% limit."
 
-            # 2. Risk Per Trade (Optional but good)
-            # If stop loss is provided, check if loss exceeds X% of capital
+            # 2. Risk Per Trade (Capital at Risk)
+            # If stop loss is provided, check if potential loss exceeds 1-2% of capital
             if stop_loss > 0:
                 risk_per_share = price - stop_loss
-                total_risk = risk_per_share * quantity
-                max_risk = total_portfolio_value * 0.02 # Max 2% risk per trade
-                if total_risk > max_risk:
-                    return False, f"Risk Alert: Trade risk ({total_risk:.2f}) exceeds 2% limit ({max_risk:.2f})"
+                if risk_per_share < 0:
+                     return False, f"Invalid Stop Loss: {stop_loss} > Entry {price}"
+                     
+                total_risk_amount = risk_per_share * quantity
+                # 1.5% Risk Rule
+                max_risk_amount = total_portfolio_value * 0.015 
+                
+                if total_risk_amount > max_risk_amount:
+                    return False, f"Risk Alert: Trade risk ({total_risk_amount:.2f}) exceeds 1.5% limit ({max_risk_amount:.2f})"
 
         return True, ""
 
@@ -131,9 +158,13 @@ class Portfolio:
             return False, "Quantity must be positive"
 
         # Calculate total portfolio value for risk check
+        # We need current value, so we sum cash + current positions (valued at avg price for now as approx)
         current_value = self.data["balance"]
         for s, p in self.data["positions"].items():
-            current_value += p["qty"] * p["avg_price"]
+            # Ideally use current market price, but inside execute_trade we might only have one symbol's price
+            # We use avg_price as a proxy for 'invested capital' or use the passed price if it matches symbol
+            curr_p = price if s == symbol else p["avg_price"] 
+            current_value += p["qty"] * curr_p
             
         # Risk Check
         passed, risk_msg = self.check_risk(action, symbol, price, quantity, current_value, stop_loss)
@@ -154,11 +185,16 @@ class Portfolio:
                 curr_avg = self.data["positions"][symbol]["avg_price"]
                 
                 # Weighted average price
-                new_avg = ((curr_qty * curr_avg) + cost) / (curr_qty + quantity)
-                
+                if (curr_qty + quantity) > 0:
+                    new_avg = ((curr_qty * curr_avg) + cost) / (curr_qty + quantity)
+                else:
+                    new_avg = price
+
                 self.data["positions"][symbol]["qty"] += quantity
                 self.data["positions"][symbol]["avg_price"] = new_avg
-                # Update stop loss only if provided (or keep existing if stricter? For now, overwrite if provided)
+                
+                # Update stop loss if provided. If strictly averaging down, we might want to adjust SL, 
+                # but for this system, we take the new SL if provided, or keep old one.
                 if stop_loss > 0:
                     self.data["positions"][symbol]["stop_loss"] = stop_loss
                 
@@ -184,7 +220,7 @@ class Portfolio:
                 
                 self._record_trade("SELL", symbol, price, quantity, reason)
                 self._save_portfolio()
-                return True, f"Sold {quantity} {symbol} at {price}. Profit: {profit}"
+                return True, f"Sold {quantity} {symbol} at {price}. Profit: {profit:.2f}"
             else:
                 return False, "Insufficient position"
         

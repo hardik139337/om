@@ -5,4 +5,5 @@ crewai-tools
 crawl4ai
 requests
 python-dotenv
-pydantic
+pydanticyfinance
+pandas
